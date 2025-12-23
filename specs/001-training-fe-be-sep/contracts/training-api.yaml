@@ -1,0 +1,374 @@
+openapi: 3.0.0
+info:
+  title: Swift Training API
+  description: RESTful API for model training operations with real-time progress monitoring
+  version: 1.0.0
+
+servers:
+  - url: http://localhost:8000/v1
+    description: Development server
+  - url: https://api.swift.ai/v1
+    description: Production server
+
+paths:
+  /v1/training:
+    post:
+      summary: Create and start a new training job
+      operationId: createTrainingJob
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TrainingJobRequest'
+      responses:
+        '201':
+          description: Training job created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TrainingJobResponse'
+        '400':
+          description: Invalid request parameters
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+    /v1/training/{jobId}:
+      get:
+        summary: Get training job status and progress
+        operationId: getTrainingJob
+        parameters:
+          - name: jobId
+            in: path
+            required: true
+            schema:
+              type: string
+        responses:
+          '200':
+            description: Training job details
+            content:
+              application/json:
+              schema:
+                $ref: '#/components/schemas/TrainingJobDetails'
+          '404':
+            description: Training job not found
+            content:
+              application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+    /v1/training/{jobId}/progress:
+      get:
+        summary: WebSocket endpoint for real-time training progress
+        operationId: getTrainingProgress
+        parameters:
+          - name: jobId
+            in: path
+            required: true
+            schema:
+              type: string
+        responses:
+          '101':
+            description: WebSocket connection established for real-time updates
+            content:
+              text/event-stream
+
+    /v1/training/{jobId}/events:
+      get:
+        summary: Server-Sent Events endpoint for training progress
+        operationId: getTrainingEvents
+        parameters:
+          - name: jobId
+            in: path
+            required: true
+            schema:
+              type: string
+        responses:
+          '200':
+            description: Stream of training progress events
+            content:
+              text/event-stream
+
+    /v1/training/{jobId}/stop:
+      post:
+        summary: Stop a running training job
+        operationId: stopTrainingJob
+        parameters:
+          - name: jobId
+            in: path
+            required: true
+            schema:
+              type: string
+        responses:
+          '200':
+            description: Training job stopped successfully
+            content:
+              application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+          '404':
+            description: Training job not found
+            content:
+              application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /v1/models:
+    get:
+      summary: Get available models for training
+      operationId: getAvailableModels
+      responses:
+        '200':
+          description: List of available models
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ModelInfo'
+
+  /v1/datasets:
+    get:
+      summary: Get available datasets for training
+      operationId: getAvailableDatasets
+      responses:
+        '200':
+          description: List of available datasets
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DatasetInfo'
+
+components:
+  schemas:
+    TrainingJobRequest:
+      type: object
+      required:
+        - modelId
+        - datasetId
+        - trainingParameters
+      properties:
+        modelId:
+          type: string
+          description: Model identifier for training
+        datasetId:
+          type: string
+          description: Dataset identifier for training
+        trainingParameters:
+          $ref: '#/components/schemas/TrainingParameters'
+
+    TrainingJobResponse:
+      type: object
+      properties:
+        jobId:
+          type: string
+          description: Unique identifier for the training job
+        status:
+          type: string
+          enum: [PENDING, RUNNING, COMPLETED, FAILED]
+          description: Current status of the training job
+        createdAt:
+          type: string
+          format: date-time
+          description: Timestamp when the job was created
+
+    TrainingJobDetails:
+      type: object
+      properties:
+        jobId:
+          type: string
+          description: Unique identifier for the training job
+        status:
+          type: string
+          enum: [PENDING, RUNNING, COMPLETED, FAILED]
+          description: Current status of the training job
+        progress:
+          $ref: '#/components/schemas/TrainingProgress'
+        modelConfiguration:
+          $ref: '#/components/schemas/ModelConfiguration'
+        resourceAllocation:
+          $ref: '#/components/schemas/ResourceAllocation'
+
+    TrainingParameters:
+      type: object
+      properties:
+        learningRate:
+          type: number
+          minimum: 0.00001
+          maximum: 1.0
+          default: 0.0001
+          description: Learning rate for training
+        batchSize:
+          type: integer
+          minimum: 1
+          maximum: 256
+          default: 2
+          description: Batch size for training
+        epochs:
+          type: integer
+          minimum: 1
+          maximum: 1000
+          default: 3
+          description: Number of training epochs
+        optimizerType:
+          type: string
+          enum: [adamw, adam, sgd]
+          default: adamw
+          description: Optimizer type
+        tunerType:
+          type: string
+          enum: [full, lora, qlora, dora, galore]
+          default: lora
+          description: Fine-tuning method
+        maxSequenceLength:
+          type: integer
+          minimum: 1
+          maximum: 32768
+          description: Maximum sequence length
+        gradientAccumulationSteps:
+          type: integer
+          minimum: 1
+          default: 1
+          description: Number of gradient accumulation steps
+
+    TrainingProgress:
+      type: object
+      properties:
+        currentEpoch:
+          type: integer
+          description: Current training epoch
+        currentStep:
+          type: integer
+          description: Current training step
+        totalSteps:
+          type: integer
+          description: Total number of training steps
+        trainingLoss:
+          type: number
+          description: Current training loss
+        validationLoss:
+          type: number
+          description: Current validation loss
+        accuracy:
+          type: number
+          description: Current accuracy (if applicable)
+        estimatedTimeRemaining:
+          type: integer
+          description: Estimated time remaining in seconds
+        timestamp:
+          type: string
+          format: date-time
+          description: Timestamp of the progress update
+
+    ModelInfo:
+      type: object
+      properties:
+        modelId:
+          type: string
+          description: Unique model identifier
+        modelName:
+          type: string
+          description: Display name of the model
+        modelType:
+          type: string
+          description: Type of the model
+        template:
+          type: string
+          description: Chat template type
+        supportedTuners:
+          type: array
+          items:
+            type: string
+          description: List of supported fine-tuning methods
+        quantizationOptions:
+          type: array
+          items:
+            type: string
+          description: List of supported quantization methods
+
+    DatasetInfo:
+      type: object
+      properties:
+        datasetId:
+          type: string
+          description: Unique dataset identifier
+        datasetName:
+          type: string
+          description: Display name of the dataset
+        datasetType:
+          type: string
+          description: Type of the dataset
+        samples:
+          type: integer
+          description: Number of samples in the dataset
+        validationSplit:
+          type: number
+          description: Validation split ratio
+
+    ModelConfiguration:
+      type: object
+      properties:
+        modelId:
+          type: string
+          description: Model identifier
+        datasetId:
+          type: string
+          description: Dataset identifier
+        trainingParameters:
+          $ref: '#/components/schemas/TrainingParameters'
+        createdAt:
+          type: string
+          format: date-time
+          description: Configuration creation timestamp
+
+    ResourceAllocation:
+      type: object
+      properties:
+        gpuIds:
+          type: array
+          items:
+            type: string
+          description: List of allocated GPU IDs
+        cpuCores:
+          type: integer
+          description: Number of allocated CPU cores
+        memoryGB:
+          type: number
+          description: Allocated memory in GB
+        diskSpaceGB:
+          type: number
+          description: Allocated disk space in GB
+        utilizationPercentage:
+          type: number
+          description: Current resource utilization percentage
+
+    SuccessResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          description: Success message
+        timestamp:
+          type: string
+          format: date-time
+          description: Response timestamp
+
+    Error:
+      type: object
+      properties:
+        code:
+          type: string
+          description: Error code
+        message:
+          type: string
+          description: Human-readable error message
+        details:
+          type: object
+          description: Additional error details
+        timestamp:
+          type: string
+          format: date-time
+          description: Error timestamp

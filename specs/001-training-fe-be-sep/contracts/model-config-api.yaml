@@ -1,0 +1,210 @@
+openapi: 3.0.0
+info:
+  title: Model Configuration API
+  description: API for managing model configurations and templates
+  version: 1.0.0
+
+servers:
+  - url: http://localhost:8000/v1
+    description: Development server
+  - url: https://api.swift.ai/v1
+    description: Production server
+
+paths:
+  /v1/models/{modelId}/config:
+    get:
+      summary: Get detailed model configuration
+      operationId: getModelConfiguration
+      parameters:
+        - name: modelId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: template
+            in: query
+            required: false
+            schema:
+              type: string
+        - name: format
+            in: query
+            required: false
+            schema:
+              type: string
+              enum: [json, yaml]
+              default: json
+      responses:
+        '200':
+          description: Model configuration details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelConfiguration'
+        '404':
+          description: Model not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /v1/templates:
+    get:
+      summary: Get available model templates
+      operationId: getModelTemplates
+      responses:
+        '200':
+          description: List of available model templates
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ModelTemplate'
+
+  /v1/models/{modelId}/validate:
+      post:
+        summary: Validate model configuration before training
+        operationId: validateModelConfiguration
+        requestBody:
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelConfiguration'
+        responses:
+        '200':
+          description: Configuration is valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationResult'
+        '400':
+          description: Invalid configuration
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+components:
+  schemas:
+    ModelConfiguration:
+      type: object
+      properties:
+        modelId:
+          type: string
+          description: Model identifier
+        modelName:
+          type: string
+          description: Display name of the model
+        modelType:
+          type: string
+          description: Type of model
+        template:
+          type: string
+          description: Chat template configuration
+        templateConfig:
+          type: object
+          description: Template-specific configuration
+        supportedTuners:
+          type: array
+          items:
+            type: string
+          description: Supported fine-tuning methods
+        quantizationOptions:
+          type: array
+          items:
+            type: string
+          description: Available quantization options
+        hardwareRequirements:
+          type: object
+          properties:
+            minMemoryGB:
+              type: number
+              description: Minimum required memory
+            recommendedGPUs:
+              type: array
+              items:
+                type: string
+          description: Hardware requirements and recommendations
+        validationRules:
+          type: array
+          items:
+            type: object
+            properties:
+              parameter:
+                type: string
+              condition:
+                type: string
+              message:
+                type: string
+          description: Validation rules and error messages
+
+    ModelTemplate:
+      type: object
+      properties:
+        templateId:
+          type: string
+          description: Template identifier
+        templateName:
+          type: string
+          description: Display name of template
+        description:
+          type: string
+          description: Template description
+        parameters:
+          type: object
+          description: Template parameters schema
+        defaultValues:
+          type: object
+          description: Default parameter values
+
+    ValidationResult:
+      type: object
+      properties:
+        isValid:
+          type: boolean
+          description: Whether configuration is valid
+        errors:
+          type: array
+          items:
+            $ref: '#/components/schemas/ValidationError'
+          description: List of validation errors
+        warnings:
+          type: array
+          items:
+            type: string
+          description: List of validation warnings
+
+    ValidationError:
+      type: object
+      properties:
+        parameter:
+          type: string
+          description: Parameter name
+        message:
+          type: string
+          description: Validation error message
+        value:
+          description: Current value
+        expected:
+          description: Expected value or format
+        severity:
+          type: string
+          enum: [error, warning]
+          description: Severity level
+
+    Error:
+      type: object
+      properties:
+        code:
+          type: string
+          description: Error code
+        message:
+          type: string
+          description: Human-readable error message
+        details:
+          type: object
+          description: Additional error details
+        timestamp:
+          type: string
+          format: date-time
+          description: Error timestamp

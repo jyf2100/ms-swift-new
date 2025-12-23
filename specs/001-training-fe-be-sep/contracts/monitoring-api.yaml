@@ -1,0 +1,134 @@
+openapi: 3.0.0
+info:
+  title: Training Monitoring API
+  description: WebSocket and Server-Sent Events API for real-time training progress
+  version: 1.0.0
+
+servers:
+  - url: http://localhost:8000/v1
+    description: Development server
+  - url: https://api.swift.ai/v1
+    description: Production server
+
+paths:
+  /ws/training/{jobId}:
+    get:
+      summary: WebSocket endpoint for real-time training progress
+      operationId: subscribeTrainingUpdates
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '101':
+          description: WebSocket connection established for real-time updates
+          content:
+            text/event-stream
+
+  /v1/training/{jobId}/events:
+    get:
+      summary: Server-Sent Events endpoint for training progress streaming
+      operationId: getTrainingEvents
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Stream of training progress events
+          content:
+            text/event-stream
+
+components:
+  schemas:
+    TrainingProgressEvent:
+      type: object
+      properties:
+        eventType:
+          type: string
+          enum: [PROGRESS_UPDATE, EPOCH_COMPLETE, TRAINING_COMPLETE, ERROR_OCCURRED, RESOURCE_UPDATE]
+          description: Type of progress event
+        timestamp:
+          type: string
+          format: date-time
+          description: Event timestamp
+        data:
+          type: object
+          description: Event-specific data
+        jobId:
+          type: string
+          description: Training job identifier
+        message:
+          type: string
+          description: Event message
+        details:
+          type: object
+          description: Additional event details
+        metadata:
+          type: object
+          description: Event metadata
+
+    ResourceUpdateEvent:
+      type: object
+      properties:
+        eventType:
+          type: string
+          enum: [GPU_UTILIZATION, MEMORY_USAGE, DISK_USAGE, NETWORK_STATUS]
+          description: Type of resource update event
+        timestamp:
+          type: string
+          format: date-time
+          description: Update timestamp
+        data:
+          type: object
+          properties:
+            utilizationPercentage:
+              type: number
+              description: Current resource utilization
+            availableResources:
+              type: object
+              description: Available system resources
+            allocatedResources:
+              type: object
+              description: Currently allocated resources
+        jobId:
+          type: string
+          description: Training job identifier
+
+    ErrorEvent:
+      type: object
+      properties:
+        eventType:
+          type: string
+          enum: [TRAINING_ERROR, VALIDATION_ERROR, RESOURCE_ERROR]
+          description: Type of error event
+        timestamp:
+          type: string
+          format: date-time
+          description: Error timestamp
+        data:
+          type: object
+          properties:
+            errorType:
+              type: string
+              description: Type of error
+            errorMessage:
+              type: string
+              description: Human-readable error message
+            stackTrace:
+              type: string
+              description: Error stack trace
+            recoverable:
+              type: boolean
+              description: Whether error is recoverable
+        jobId:
+          type: string
+          description: Training job identifier
+        severity:
+          type: string
+          enum: [fatal, error, warning]
+          description: Error severity level
