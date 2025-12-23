@@ -1,0 +1,227 @@
+# MS-SWIFT 完整系统 - 现有功能 + 新前后端架构
+version: '3.8'
+
+services:
+  # 现有Swift Gradio WebUI
+  swift-webui:
+    build:
+      context: .
+      dockerfile: Dockerfile.swift
+    container_name: swift-webui
+    restart: unless-stopped
+    ports:
+      - "7860:7860"
+    environment:
+      - PYTHONPATH=/app
+      - CUDA_VISIBLE_DEVICES=0
+    volumes:
+      - ./swift:/app/swift
+      - ./examples:/app/examples
+      - swift_cache:/app/cache
+      - swift_logs:/app/logs
+    networks:
+      - swift-network
+    command: >
+      bash -c "
+        export PYTHONPATH=/app:$PYTHONPATH
+        export SWIFT_UI_LANG=zh
+        swift web-ui --host 0.0.0.0 --port 7860
+      "
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:7860"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # 新的FastAPI后端服务
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: swift-backend
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+      - "9090:9090"  # Prometheus metrics
+    environment:
+      - REDIS_URL=redis://redis:6379
+      - DATABASE_URL=sqlite:///./data/swift_backend.db
+      - HOST=0.0.0.0
+      - PORT=8000
+      - DEBUG=false
+      - LOG_LEVEL=INFO
+      - SWIFT_PROJECT_ROOT=/app/swift
+      - MAX_CONCURRENT_TRAININGS=4
+      - TRAINING_TIMEOUT=86400
+      - MODEL_CACHE_DIR=/app/cache/models
+      - DATASET_CACHE_DIR=/app/cache/datasets
+      - METRICS_ENABLED=true
+      - METRICS_PORT=9090
+      - SECRET_KEY=swift-production-secret-key
+      - ACCESS_TOKEN_EXPIRE_MINUTES=30
+      - ALLOWED_ORIGINS=http://localhost:3000,http://127.0.0.1:3000,http://localhost:7860
+    volumes:
+      - ./backend:/app
+      - ./swift:/app/swift  # 挂载Swift框架
+      - swift_cache:/app/cache/models
+      - swift_logs:/app/logs
+      - backend_data:/app/data
+    depends_on:
+      - redis
+    networks:
+      - swift-network
+    command: ["uvicorn", "backend.src.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # 新的React前端
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: swift-frontend
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=production
+      - NEXT_PUBLIC_API_URL=http://localhost:8000
+      - NEXT_PUBLIC_WS_URL=ws://localhost:8000
+      - NEXT_PUBLIC_SWIFT_UI_URL=http://localhost:7860
+    volumes:
+      - ./frontend:/app
+      - frontend_build:/app/.next
+    depends_on:
+      - backend
+    networks:
+      - swift-network
+
+  # Redis缓存和消息队列
+  redis:
+    image: redis:7.2-alpine
+    container_name: swift-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - swift-network
+    command: ["redis-server", "--appendonly", "yes", "--save", "900", "3600"]
+
+  # PostgreSQL数据库 (可选，替换SQLite)
+  postgres:
+    image: postgres:15-alpine
+    container_name: swift-postgres
+    restart: unless-stopped
+    ports:
+      - "5432:5432"
+    environment:
+      - POSTGRES_DB=swift_production
+      - POSTGRES_USER=swift_user
+      - POSTGRES_PASSWORD=secure_password_here
+      - POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./backend/init.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - swift-network
+    profiles:
+      - postgres
+
+  # Prometheus监控
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: swift-prometheus
+    restart: unless-stopped
+    ports:
+      - "9091:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus_data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/etc/prometheus/console_libraries'
+      - '--web.console.templates=/etc/prometheus/consoles'
+      - '--web.enable-lifecycle'
+      - '--web.enable-admin-api'
+    networks:
+      - swift-network
+    depends_on:
+      - backend
+
+  # Grafana可视化
+  grafana:
+    image: grafana/grafana:latest
+    container_name: swift-grafana
+    restart: unless-stopped
+    ports:
+      - "3001:3000"
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_USERS_ALLOW_SIGN_UP=false
+      - GF_INSTALL_PLUGINS=grafana-clock-panel,grafana-simple-json-datasource
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards
+    networks:
+      - swift-network
+    depends_on:
+      - prometheus
+
+  # Nginx反向代理 - 统一入口
+  nginx:
+    image: nginx:alpine
+    container_name: swift-nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf
+      - ./nginx/ssl:/etc/nginx/ssl
+      - nginx_logs:/var/log/nginx
+    depends_on:
+      - swift-webui
+      - backend
+      - frontend
+      - grafana
+    networks:
+      - swift-network
+
+# 数据卷
+volumes:
+  redis_data:
+    driver: local
+  postgres_data:
+    driver: local
+  prometheus_data:
+    driver: local
+  grafana_data:
+    driver: local
+  swift_cache:
+    driver: local
+  swift_logs:
+    driver: local
+  backend_data:
+    driver: local
+  frontend_build:
+    driver: local
+  nginx_logs:
+    driver: local
+
+# 网络
+networks:
+  swift-network:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.0.0/16
+          gateway: 172.20.0.1

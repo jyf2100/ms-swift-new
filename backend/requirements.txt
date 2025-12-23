@@ -1,0 +1,61 @@
+# MS-SWIFT 后端依赖
+# FastAPI 和核心框架
+fastapi==0.104.1
+uvicorn[standard]==0.24.0
+pydantic==2.9.2
+pydantic-settings==2.5.2
+
+# 数据库和缓存
+redis==5.0.1
+aioredis==2.0.1
+sqlalchemy==2.0.23
+alembic==1.13.1
+
+# WebSocket 支持
+websockets==12.0
+python-socketio==5.10.0
+
+# HTTP客户端
+httpx==0.25.2
+aiohttp==3.9.1
+
+# 日志和监控
+structlog==23.2.0
+coloredlogs==15.0.1
+prometheus-client==0.19.0
+
+# 工具库
+click==8.1.7
+python-multipart==0.0.6
+python-jose[cryptography]==3.3.0
+passlib[bcrypt]==1.7.4
+
+# 数据验证
+email-validator==2.1.0
+phonenumbers==8.13.25
+
+# 开发工具
+pytest==7.4.3
+pytest-asyncio==0.21.1
+pytest-cov==4.1.0
+black==23.11.0
+isort==5.12.0
+flake8==6.1.0
+mypy==1.7.1
+
+# Swift框架依赖（从现有Swift项目导入）
+# 这些需要根据实际Swift项目版本调整
+transformers>=4.37.0
+accelerate>=0.24.0
+peft>=0.11.0
+datasets>=3.0.0
+tensorboard>=2.15.0
+
+# 优化支持（容器基础镜像为CPU，移除需CUDA编译的依赖）
+# bitsandbytes 依赖CUDA，CPU环境移除，避免编译失败
+
+# 推理引擎（可选，默认不安装GPU相关引擎）
+
+# 多模态支持
+pillow>=10.0.0
+opencv-python>=4.8.0
